@@ -184,6 +184,11 @@
       font-size: 0.82rem;
       color: #b45309;
     }
+    .holiday-source {
+      margin-top: 12px;
+      font-size: 0.8rem;
+      color: #6b7280;
+    }
     @media (max-width: 520px) {
       .picker-grid {
         grid-template-columns: 1fr;
@@ -251,9 +256,11 @@
       <div class="result-output" id="resultOutput"></div>
       <div class="excluded-note" id="excludedNote"></div>
     </div>
+    <div class="holiday-source" id="holidaySource">假日資料：網頁內建</div>
   </div>
 
   <script>
+    // 內建假日表（讀不到 holidays.json 時使用）
     const HOLIDAYS_BY_YEAR = {
       2025: {
         "2025-01-01": "元旦",
@@ -396,7 +403,8 @@
       state.endDay = Math.min(state.endDay, getEndMaxDay());
 
       const years = [];
-      for (let y = 2020; y <= 2030; y++) {
+      const lastYear = Math.max(2030, new Date().getFullYear() + 2);
+      for (let y = 2020; y <= lastYear; y++) {
         years.push({ value: y, label: `${y} 年` });
       }
       renderDropdown("ddYear", years, state.year, (val) => {
@@ -520,8 +528,38 @@
       } catch {}
     });
 
+    // 讀取同資料夾的 holidays.json（由 GitHub Actions 從政府資料開放平臺更新）
+    async function loadOfficialHolidays() {
+      const sourceEl = document.getElementById("holidaySource");
+      try {
+        const res = await fetch("holidays.json", { cache: "no-cache" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const loaded = [];
+        for (const [year, days] of Object.entries(data.years)) {
+          const entries = Object.entries(days);
+          const valid = /^\d{4}$/.test(year) && entries.length >= 5
+            && entries.every(([d]) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d.startsWith(year));
+          if (!valid) continue;
+          // 放假日期以官方為準；名稱優先沿用內建的較詳細說明
+          const builtIn = HOLIDAYS_BY_YEAR[year] || {};
+          HOLIDAYS_BY_YEAR[year] = Object.fromEntries(
+            entries.map(([d, name]) => [d, builtIn[d] || name || "放假日"])
+          );
+          loaded.push(year);
+        }
+        if (loaded.length === 0) throw new Error("沒有可用的年份");
+        sourceEl.textContent = `假日資料：人事行政總處官方日曆 ${loaded.join("、")} 年（最後檢查 ${data.checked}），其餘年份為網頁內建`;
+        refreshAllDropdowns();
+        updateWeekdays();
+      } catch {
+        sourceEl.textContent = "假日資料：網頁內建（未讀到自動更新的官方資料）";
+      }
+    }
+
     refreshAllDropdowns();
     updateWeekdays();
+    loadOfficialHolidays();
   </script>
 </body>
 </html>
