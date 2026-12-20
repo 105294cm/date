@@ -293,20 +293,27 @@
       },
       2027: {
         "2027-01-01": "元旦",
+        "2027-02-04": "小年夜",
         "2027-02-05": "除夕",
-        "2027-02-08": "春節初二",
-        "2027-02-09": "春節初三",
-        "2027-02-10": "春節初四補假",
+        "2027-02-08": "春節初三",
+        "2027-02-09": "春節補假",
+        "2027-02-10": "春節補假",
         "2027-03-01": "和平紀念日補假",
-        "2027-04-02": "兒童節補假",
-        "2027-04-05": "清明節補假",
+        "2027-04-05": "清明節",
+        "2027-04-06": "兒童節補假",
+        "2027-04-30": "勞動節補假",
         "2027-06-09": "端午節",
         "2027-09-15": "中秋節",
         "2027-09-28": "孔子誕辰紀念日／教師節",
         "2027-10-11": "國慶日補假",
-        "2027-10-25": "臺灣光復暨金門古寧頭大捷紀念日"
+        "2027-10-25": "臺灣光復暨金門古寧頭大捷紀念日",
+        "2027-12-24": "行憲紀念日補假",
+        "2027-12-31": "2028 年元旦補假"
       }
     };
+
+    // 輸出結果固定的開頭文字（後面接「115年12/28, ...」）
+    const OUTPUT_PREFIX = "病患因上述原因，於本院接受放射線治療，日期為民國";
 
     const state = {
       year: 2026,
@@ -326,6 +333,19 @@
 
     function getDaysInMonth(year, month) {
       return new Date(year, month, 0).getDate();
+    }
+
+    // 結束月日早於起始月日時，視為隔年
+    function getEndYear() {
+      const { year, startMonth, startDay, endMonth, endDay } = state;
+      const crosses = endMonth < startMonth || (endMonth === startMonth && endDay < startDay);
+      return crosses ? year + 1 : year;
+    }
+
+    // 結束月份的天數上限（跨年時以隔年計算，避免 2/29 判斷錯誤）
+    function getEndMaxDay() {
+      const y = state.endMonth < state.startMonth ? state.year + 1 : state.year;
+      return getDaysInMonth(y, state.endMonth);
     }
 
     function formatIsoDate(d) {
@@ -372,14 +392,15 @@
     }
 
     function refreshAllDropdowns() {
+      state.startDay = Math.min(state.startDay, getDaysInMonth(state.year, state.startMonth));
+      state.endDay = Math.min(state.endDay, getEndMaxDay());
+
       const years = [];
       for (let y = 2020; y <= 2030; y++) {
         years.push({ value: y, label: `${y} 年` });
       }
       renderDropdown("ddYear", years, state.year, (val) => {
         state.year = val;
-        state.startDay = Math.min(state.startDay, getDaysInMonth(state.year, state.startMonth));
-        state.endDay = Math.min(state.endDay, getDaysInMonth(state.year, state.endMonth));
         refreshAllDropdowns();
         updateWeekdays();
       });
@@ -391,7 +412,6 @@
 
       renderDropdown("ddStartMonth", months, state.startMonth, (val) => {
         state.startMonth = val;
-        state.startDay = Math.min(state.startDay, getDaysInMonth(state.year, state.startMonth));
         refreshAllDropdowns();
         updateWeekdays();
       });
@@ -409,12 +429,11 @@
 
       renderDropdown("ddEndMonth", months, state.endMonth, (val) => {
         state.endMonth = val;
-        state.endDay = Math.min(state.endDay, getDaysInMonth(state.year, state.endMonth));
         refreshAllDropdowns();
         updateWeekdays();
       });
 
-      const endMaxDay = getDaysInMonth(state.year, state.endMonth);
+      const endMaxDay = getEndMaxDay();
       const endDays = [];
       for (let d = 1; d <= endMaxDay; d++) {
         endDays.push({ value: d, label: `${d} 日` });
@@ -425,10 +444,18 @@
         updateWeekdays();
       });
 
-      const hasHolidayData = Boolean(HOLIDAYS_BY_YEAR[state.year]);
-      holidayToggleLabelEl.textContent = hasHolidayData
-        ? `排除 ${state.year} 年國定假日與補假`
-        : `排除 ${state.year} 年國定假日（尚未設定該年假日）`;
+      const endYear = getEndYear();
+      const yearText = endYear > state.year ? `${state.year}～${endYear}` : `${state.year}`;
+      const missing = getMissingHolidayYears();
+      holidayToggleLabelEl.textContent = `排除 ${yearText} 年國定假日與補假`
+        + (missing.length > 0 ? `（尚未設定 ${missing.join("、")} 年假日）` : "");
+    }
+
+    // 區間內尚未建立假日資料的年份
+    function getMissingHolidayYears() {
+      const years = [state.year];
+      if (getEndYear() > state.year) years.push(state.year + 1);
+      return years.filter((y) => !HOLIDAYS_BY_YEAR[y]);
     }
 
     function updateWeekdays() {
@@ -436,15 +463,13 @@
       const excludeHolidays = excludeHolidaysEl.checked;
 
       const startDate = new Date(year, startMonth - 1, startDay);
-      let endYear = year;
-      if (endMonth < startMonth || (endMonth === startMonth && endDay < startDay)) {
-        endYear = year + 1;
-      }
+      const endYear = getEndYear();
       const endDate = new Date(endYear, endMonth - 1, endDay);
 
       const weekdays = [];
       const skippedHolidays = [];
       const cur = new Date(startDate);
+      let lastYear = null;
 
       while (cur <= endDate) {
         const dow = cur.getDay();
@@ -459,19 +484,26 @@
               curYear !== year ? `${curYear}/${label}（${holidayName}）` : `${label}（${holidayName}）`
             );
           } else {
-            weekdays.push(label);
+            // 第一個日期與換年後的第一個日期，前面加上民國年
+            weekdays.push(curYear !== lastYear ? `${curYear - 1911}年${label}` : label);
+            lastYear = curYear;
           }
         }
         cur.setDate(cur.getDate() + 1);
       }
 
+      const yearText = endYear > year ? `${year}～${endYear}` : `${year}`;
+      const missing = excludeHolidays ? getMissingHolidayYears() : [];
       const spanNote = endYear > year ? "（跨年計算）" : "";
-      const holidayStatus = excludeHolidays ? `已排除 ${year} 國定假日` : "未排除國定假日";
-      resultMetaEl.textContent = `${year} 年｜區間 ${startMonth}/${startDay} ～ ${endMonth}/${endDay}${spanNote}｜${holidayStatus}｜共 ${weekdays.length} 天`;
-      resultOutputEl.textContent = weekdays.length > 0 ? weekdays.join(", ") : "此區間沒有符合的日期";
-      excludedNoteEl.textContent = skippedHolidays.length > 0
-        ? `已排除國定假日：${skippedHolidays.join("、")}`
-        : "";
+      const holidayStatus = !excludeHolidays
+        ? "未排除國定假日"
+        : missing.length > 0 ? "國定假日未完整排除" : `已排除 ${yearText} 國定假日`;
+      resultMetaEl.textContent = `區間 ${year}/${startMonth}/${startDay} ～ ${endYear}/${endMonth}/${endDay}${spanNote}｜${holidayStatus}｜共 ${weekdays.length} 天`;
+      resultOutputEl.textContent = weekdays.length > 0 ? OUTPUT_PREFIX + weekdays.join(", ") : "此區間沒有符合的日期";
+      const notes = [];
+      if (missing.length > 0) notes.push(`⚠ 尚未設定 ${missing.join("、")} 年國定假日，該年假日未排除，請自行核對。`);
+      if (skippedHolidays.length > 0) notes.push(`已排除國定假日：${skippedHolidays.join("、")}`);
+      excludedNoteEl.textContent = notes.join(" ");
     }
 
     document.addEventListener("click", () => closeAllDropdowns());
