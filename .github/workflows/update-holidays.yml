@@ -5,6 +5,9 @@ on:
   schedule:
     - cron: "17 19 * * 0"   # 台灣時間每週一 03:17
   workflow_dispatch:         # 可在 Actions 頁面手動執行
+  push:                      # 修改這個排程檔時也執行一次，確認仍能運作
+    branches: [main]
+    paths: [".github/workflows/update-holidays.yml"]
 
 permissions:
   contents: write
