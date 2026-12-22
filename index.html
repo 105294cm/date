@@ -140,6 +140,32 @@
       color: #1e3a8a;
       font-weight: 500;
     }
+    .dose-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+      padding: 12px 14px;
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      font-size: 0.95rem;
+    }
+    .dose-row label {
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .dose-row input {
+      width: 120px;
+      padding: 8px 10px;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      font-size: 0.92rem;
+    }
+    .dose-row input.invalid {
+      border-color: #dc2626;
+      background: #fef2f2;
+    }
     .actions {
       display: flex;
       gap: 10px;
@@ -239,6 +265,12 @@
       </div>
     </div>
 
+    <div class="dose-row">
+      <label for="doseInput">總劑量</label>
+      <input type="text" id="doseInput" inputmode="decimal" placeholder="例如 50.4" autocomplete="off" />
+      <span>戈雷</span>
+    </div>
+
     <div class="option-row">
       <label>
         <input type="checkbox" id="excludeHolidays" checked />
@@ -335,6 +367,7 @@
     const resultMetaEl = document.getElementById("resultMeta");
     const resultOutputEl = document.getElementById("resultOutput");
     const excludedNoteEl = document.getElementById("excludedNote");
+    const doseInputEl = document.getElementById("doseInput");
     const generateBtn = document.getElementById("generateBtn");
     const copyBtn = document.getElementById("copyBtn");
 
@@ -507,8 +540,16 @@
         ? "未排除國定假日"
         : missing.length > 0 ? "國定假日未完整排除" : `已排除 ${yearText} 國定假日`;
       resultMetaEl.textContent = `區間 ${year}/${startMonth}/${startDay} ～ ${endYear}/${endMonth}/${endDay}${spanNote}｜${holidayStatus}｜共 ${weekdays.length} 天`;
-      resultOutputEl.textContent = weekdays.length > 0 ? OUTPUT_PREFIX + weekdays.join(", ") : "此區間沒有符合的日期";
+      // 劑量：只接受數字與小數點，例如 60、50.4、.5
+      const doseText = doseInputEl.value.trim();
+      const doseValid = /^(\d+(\.\d*)?|\.\d+)$/.test(doseText);
+      doseInputEl.classList.toggle("invalid", doseText !== "" && !doseValid);
+      const dose = doseValid ? String(Number(doseText)) : "";
+      resultOutputEl.textContent = weekdays.length > 0
+        ? `${OUTPUT_PREFIX}${weekdays.join(", ")}, 共計${weekdays.length}次${dose ? dose + "戈雷" : ""}。`
+        : "此區間沒有符合的日期";
       const notes = [];
+      if (weekdays.length > 0 && !dose) notes.push(doseText ? "⚠ 劑量格式不正確，請只輸入數字（可含小數點）。" : "⚠ 尚未填寫總劑量（戈雷）。");
       if (missing.length > 0) notes.push(`⚠ 尚未設定 ${missing.join("、")} 年國定假日，該年假日未排除，請自行核對。`);
       if (skippedHolidays.length > 0) notes.push(`已排除國定假日：${skippedHolidays.join("、")}`);
       excludedNoteEl.textContent = notes.join(" ");
@@ -516,6 +557,7 @@
 
     document.addEventListener("click", () => closeAllDropdowns());
     excludeHolidaysEl.addEventListener("change", updateWeekdays);
+    doseInputEl.addEventListener("input", updateWeekdays);
     generateBtn.addEventListener("click", updateWeekdays);
     copyBtn.addEventListener("click", async () => {
       const text = resultOutputEl.textContent;
